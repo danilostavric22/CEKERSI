@@ -1,0 +1,220 @@
+#include <bits/stdc++.h>
+using namespace std;
+const int SIZE = 8;
+char tabla[SIZE][SIZE];
+
+// deklarise se tabla //
+void unesitabla() {
+    for(int i = 0 ; i < SIZE; i++)
+        for(int j = 0 ; j < SIZE; j++)
+            tabla[i][j] = ((i+j) % 2 == 1) ? '.' : ' '; // moze da se igra ili ne//
+            
+    for(int i = 0; i < 3; i++)
+        for(int j = 0; j < SIZE; j++)
+            if((i+j) % 2 == 1)
+                tabla[i][j] = 'b';
+                
+    for(int i = 5; i < SIZE; i++)
+        for(int j = 0; j < SIZE; j++)
+            if((i+j) % 2 == 1)
+                tabla[i][j] = 'r';
+}
+
+void ispistabla() { //ispisuje tablu//
+    system("cls"); // obrise ekran konzole//
+    cout << "  ";
+    for(int i = 0; i < SIZE; i++)
+        cout << i << " ";
+    cout << "\n";
+    for(int i = 0; i < SIZE; i++) {
+        cout << i << " ";
+        for(int j = 0; j < SIZE; j++) {
+            cout << tabla[i][j] << " ";
+        }
+        cout << "\n";
+    }
+}
+
+// Funkcija proverava validnost poteza, a ako je 'izvrsi' true, onda ga i povlači na tabli //
+bool pomeri(int pocetniRed, int pocetnaKolona, int KrajRed, int KrajKolona, char igrac, bool izvrsi = true) {
+    if(KrajRed < 0 || KrajRed >= SIZE || KrajKolona < 0 || KrajKolona >= SIZE) return false;
+    
+    char figura = tabla[pocetniRed][pocetnaKolona];
+    
+    // Provera da li igrač pomera svoju figuru (bilo običnu ili Damu)
+    if (igrac == 'r' && figura != 'r' && figura != 'R') return false;
+    if (igrac == 'b' && figura != 'b' && figura != 'B') return false;
+    if (tabla[KrajRed][KrajKolona] != '.') return false;
+
+    int razlikaRed = KrajRed - pocetniRed;
+    int razlikaKolona = KrajKolona - pocetnaKolona;
+    
+    // Određivanje smera kretanja
+    bool validanSmer = false;
+    
+    if (figura == 'R' || figura == 'B') {
+        // Dama može da ide i napred i nazad (razlika u redovima može biti i pozitivna i negativna)
+        if (abs(razlikaRed) == 1 && abs(razlikaKolona) == 1) validanSmer = true;
+        if (abs(razlikaRed) == 2 && abs(razlikaKolona) == 2) validanSmer = true;
+    } else {
+        // Obične figure idu samo u svom smeru
+        int smer = (figura == 'r') ? -1 : 1;
+        if (razlikaRed == smer && abs(razlikaKolona) == 1) validanSmer = true;
+        if (razlikaRed == 2 * smer && abs(razlikaKolona) == 2) validanSmer = true;
+    }
+
+    if (!validanSmer) return false;
+
+    // --- OBIČAN POTEZ ---
+    if (abs(razlikaRed) == 1) {
+        if(izvrsi) {
+            // Ako obična figura stigne do kraja, postaje Dama (veliko slovo)
+            if (figura == 'r' && KrajRed == 0) figura = 'R';
+            if (figura == 'b' && KrajRed == SIZE - 1) figura = 'B';
+            
+            tabla[KrajRed][KrajKolona] = figura;
+            tabla[pocetniRed][pocetnaKolona] = '.';
+        }
+        return true;
+    }
+    
+    // --- SKOK (JEDENJE FIGURICE) ---
+    if (abs(razlikaRed) == 2) {
+        int sredinaRed = pocetniRed + (razlikaRed / 2);
+        int sredinaKol = pocetnaKolona + (razlikaKolona / 2);
+        char sadrzajSredina = tabla[sredinaRed][sredinaKol];
+        
+        // Određivanje ko je protivnik
+        bool protivnikNadjena = false;
+        if (igrac == 'r' && (sadrzajSredina == 'b' || sadrzajSredina == 'B')) protivnikNadjena = true;
+        if (igrac == 'b' && (sadrzajSredina == 'r' || sadrzajSredina == 'R')) protivnikNadjena = true;
+        
+        if (protivnikNadjena) {
+            if(izvrsi) {
+                // Promocija u Damu ako je skokom stigla do kraja
+                if (figura == 'r' && KrajRed == 0) figura = 'R';
+                if (figura == 'b' && KrajRed == SIZE - 1) figura = 'B';
+                
+                tabla[KrajRed][KrajKolona] = figura;
+                tabla[pocetniRed][pocetnaKolona] = '.';
+                tabla[sredinaRed][sredinaKol] = '.';
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+bool KrajIgre(char& pobednik) {
+    int brojCrvenih = 0, brojPlavih = 0;
+    for(int i = 0; i < SIZE; i++) {
+        for(int j = 0; j < SIZE; j++){
+            if(tabla[i][j] == 'r' || tabla[i][j] == 'R') brojCrvenih++;
+            if(tabla[i][j] == 'b' || tabla[i][j] == 'B') brojPlavih++;
+        }
+    }
+    if(brojCrvenih == 0) { pobednik = 'b'; return true; }
+    if(brojPlavih == 0) { pobednik = 'r'; return true; }
+    return false;
+}
+
+// Struktura koja nam pomaze da sacuvamo koordinate poteza za bota //
+struct Potez {
+    int pR, pK, kR, kK;
+};
+
+// Funkcija koja pronalazi i bira potez za komp (igrac 'b') //
+void potezKompjutera() {
+    vector<Potez> obicniPotezi;
+    vector<Potez> poteziSkoka;
+
+    for(int i = 0; i < SIZE; i++) {
+        for(int j = 0; j < SIZE; j++) {
+            // Bot proverava i svoje obične 'b' i velike 'B' figurice
+            if(tabla[i][j] == 'b' || tabla[i][j] == 'B') {
+                
+                // Mogući pomaci u redovima: +1 i +2 (unapred), -1 i -2 (unazad za Damu)
+                int moguciRedovi[] = {i + 1, i + 2, i - 1, i - 2};
+                int moguceKolone[] = {j - 1, j - 2, j + 1, j + 2};
+                
+                for(int r : moguciRedovi) {
+                    for(int k : moguceKolone) {
+                        if(pomeri(i, j, r, k, 'b', false)) {
+                            if(abs(r - i) == 2) {
+                                poteziSkoka.push_back({i, j, r, k});
+                            } else {
+                                obicniPotezi.push_back({i, j, r, k});
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Potez izabran;
+    if(!poteziSkoka.empty()) {
+        int indeks = rand() % poteziSkoka.size();
+        izabran = poteziSkoka[indeks];
+    }  
+    else if(!obicniPotezi.empty()) {
+        int indeks = rand() % obicniPotezi.size();
+        izabran = obicniPotezi[indeks];
+    }  
+    else {
+        cout << "Kompjuter nema validnih poteza! Predaje se.\n";
+        return;
+    }
+
+    pomeri(izabran.pR, izabran.pK, izabran.kR, izabran.kK, 'b', true);
+    cout << "Kompjuter je odigrao: " << izabran.pR << " " << izabran.pK << " -> " << izabran.kR << " " << izabran.kK << "\n";
+}
+
+int main ()  {
+    srand(time(0));
+    unesitabla();
+    char igrac = 'r'; 
+    char pobednik;
+    
+    while(true) {
+        ispistabla();
+        
+        if(igrac == 'r') {
+            cout << "TVOJ POTEZ (format: pocetniRed pocetnaKolona KrajRed KrajKolona): ";
+            int pocetniRed, pocetnaKolona, KrajRed, KrajKolona;
+            cin >> pocetniRed >> pocetnaKolona >> KrajRed >> KrajKolona;
+            
+            if(!cin) {
+                cout << "Greska pri unosu.\n";
+                break;
+            }
+            
+            if(pomeri(pocetniRed, pocetnaKolona, KrajRed, KrajKolona, igrac, true)) {
+                if(KrajIgre(pobednik)) {
+                    ispistabla();
+                    cout << "Kraj igre! Pobeda za: " << pobednik << "\n";
+                    break;
+                }
+                igrac = 'b'; 
+            } else {
+                cout << "Nevazeći potez! Pritisnite Enter i probajte ponovo.\n";
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cin.get(); 
+            }
+        } 
+        else {
+            cout << "Kompjuter razmislja...\n";
+            potezKompjutera();
+            
+            if(KrajIgre(pobednik)) {
+                ispistabla();
+                cout << "Kraj igre! Pobeda za: " << pobednik << "\n";
+                break;
+            }
+            system("pause"); // Pauza da vidis sta je bot uradio
+            igrac = 'r'; 
+        }
+    }
+    return 0;
+}
